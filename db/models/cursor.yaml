@@ -1,0 +1,88 @@
+# Knowledge DB entries for Cursor
+
+- model: cursor
+  kind: tool
+  command: read_file
+  description: Read the contents of a file from the local filesystem.
+  canonical: tool.file_read
+
+- model: cursor
+  kind: tool
+  command: edit_file
+  aliases: [search_replace]
+  description: Edit an existing file by replacing exact target content.
+  canonical: tool.file_edit
+
+- model: cursor
+  kind: tool
+  command: write_file
+  description: Create a new file or overwrite an existing file on disk.
+  canonical: tool.file_write
+
+- model: cursor
+  kind: tool
+  command: run_terminal_cmd
+  description: Execute a shell command in the terminal.
+  canonical: tool.shell_exec
+
+- model: cursor
+  kind: tool
+  command: grep_search
+  description: Search file contents using regular expressions.
+  canonical: tool.search_content
+
+- model: cursor
+  kind: tool
+  command: file_search
+  description: Find files by glob pattern in the workspace.
+  canonical: tool.search_files
+
+- model: cursor
+  kind: event
+  command: preToolUse
+  description: Fires before a tool call executes; can deny or modify execution.
+  canonical: event.pre_tool_use
+  contract:
+    shim_required: true
+
+- model: cursor
+  kind: event
+  command: postToolUse
+  description: Fires after a tool call completes.
+  canonical: event.post_tool_use
+  contract:
+    shim_required: true
+
+- model: cursor
+  kind: event
+  command: stop
+  description: Fires when the main agent loop finishes.
+  canonical: event.session_stop
+  contract:
+    shim_required: true
+
+- model: cursor
+  kind: frontmatter_key
+  command: description
+  description: Short description used for rule or skill matching.
+  canonical: fm.description
+
+- model: cursor
+  kind: frontmatter_key
+  command: globs
+  description: File glob patterns for conditional rule activation.
+  canonical: fm.globs
+
+- model: cursor
+  kind: frontmatter_key
+  command: alwaysApply
+  description: Boolean flag to apply a rule unconditionally.
+  canonical: fm.always_apply
+
+- model: cursor
+  kind: format
+  command: cursor-mdc-rule
+  description: Rule file located in .cursor/rules/*.mdc with YAML frontmatter.
+  canonical: format.rules_dir
+  contract:
+    path: ".cursor/rules/"

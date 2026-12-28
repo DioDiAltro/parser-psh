@@ -218,3 +218,40 @@ class PluginIR(BaseModel):
     rules: list[RuleIR] = Field(default_factory=list)
     mcp_servers: list[McpServerIR] = Field(default_factory=list)
     graph: DependencyGraph = Field(default_factory=DependencyGraph)
+
+    def slice_for_skills(self, skill_names: list[str]) -> PluginIR:
+        """Return a filtered PluginIR containing only the DAG closure of the given skills."""
+        roots = [f"skill:{name}" for name in skill_names if f"skill:{name}" in self.graph.nodes]
+        closure = self.graph.reachable_from(roots)
+
+        kept_skills = [s for s in self.skills if f"skill:{s.name}" in closure]
+        kept_agents = [a for a in self.agents if f"agent:{a.name}" in closure]
+        kept_scripts = [sc for sc in self.scripts if f"script:{sc.path}" in closure]
+        kept_script_paths = {sc.path for sc in kept_scripts}
+        kept_hooks = [
+            h
+            for h in self.hooks
+            if any(handler.script_path in kept_script_paths for handler in h.handlers)
+        ]
+
+        sub_graph = DependencyGraph()
+        for nid in closure:
+            if nid in self.graph.nodes:
+                node = self.graph.nodes[nid]
+                sub_graph.add_node(node.id, node.kind, node.label, path=node.path, metadata=node.metadata)
+        for edge in self.graph.edges:
+            if edge.source in closure and edge.target in closure:
+                sub_graph.add_edge(edge.source, edge.target, edge.kind, metadata=edge.metadata)
+
+        return PluginIR(
+            source_model=self.source_model,
+            source_root=self.source_root,
+            manifest=self.manifest,
+            skills=kept_skills,
+            agents=kept_agents,
+            hooks=kept_hooks,
+            scripts=kept_scripts,
+            rules=self.rules,
+            mcp_servers=self.mcp_servers,
+            graph=sub_graph,
+        )

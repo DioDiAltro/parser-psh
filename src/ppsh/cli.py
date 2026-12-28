@@ -9,7 +9,9 @@ import typer
 from ppsh import __version__
 from ppsh.db import EntryKind, KnowledgeDB, normalize_model_name, promote_from_report, promote_mapping
 from ppsh.emitters.antigravity import emit_antigravity
+from ppsh.emitters.claude_code import emit_claude_code
 from ppsh.llm import HttpLLMClient, LLMConfig, apply_llm_adaptations, build_task_queue, write_task_queue
+from ppsh.parsers.antigravity import parse_antigravity_plugin
 from ppsh.parsers.claude_code import parse_claude_plugin
 from ppsh.report import render_report
 from ppsh.validator import validate_output
@@ -43,13 +45,29 @@ def _root(
     """Parser PSH CLI."""
 
 
+def _parse_plugin(src: Path, source_model: str | None = None):
+    if source_model:
+        norm = normalize_model_name(source_model)
+        if norm == "antigravity":
+            return parse_antigravity_plugin(src)
+        if norm == "claude-code":
+            return parse_claude_plugin(src)
+        raise typer.BadParameter(f"Unsupported source parser: {norm}")
+    if (src / ".claude-plugin" / "plugin.json").is_file() or (src / "hooks" / "hooks.json").is_file():
+        return parse_claude_plugin(src)
+    if (src / "plugin.json").is_file() or (src / "hooks.json").is_file():
+        return parse_antigravity_plugin(src)
+    return parse_claude_plugin(src)
+
+
 @app.command()
 def inspect(
     src: Path = typer.Argument(..., help="Path to source plugin directory."),
     as_json: bool = typer.Option(False, "--json", help="Emit full IR + DAG as JSON."),
+    source_model: str | None = typer.Option(None, "--from", help="Override source harness."),
 ) -> None:
     """Inspect a plugin directory and print its IR & dependency graph summary."""
-    ir = parse_claude_plugin(src)
+    ir = _parse_plugin(src, source_model)
     if as_json:
         typer.echo(ir.model_dump_json(indent=2))
         return
@@ -65,9 +83,10 @@ def inspect(
 @app.command()
 def convert(
     src: Path = typer.Argument(..., help="Path to source plugin directory."),
-    source_model: str = typer.Option("claude", "--from", help="Source harness (e.g. claude)."),
-    target_model: str = typer.Option("antigravity", "--to", help="Target harness (e.g. antigravity)."),
+    source_model: str = typer.Option("claude", "--from", help="Source harness (e.g. claude, antigravity)."),
+    target_model: str = typer.Option("antigravity", "--to", help="Target harness (e.g. antigravity, claude)."),
     output: Path | None = typer.Option(None, "-o", "--output", help="Output directory for converted plugin."),
+    skill: list[str] = typer.Option([], "--skill", help="Extract only the specified skill(s) and their DAG closure."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Analyze and print REPORT.md without writing files."),
     use_llm: bool = typer.Option(False, "--llm/--no-llm", help="Enable optional LLM adaptation (BYOK / Ollama)."),
     fill_missing: bool = typer.Option(False, "--fill-missing", help="Generate [AI-DRAFT] workarounds for missing features (requires --llm)."),
@@ -77,21 +96,28 @@ def convert(
     src_norm = normalize_model_name(source_model)
     tgt_norm = normalize_model_name(target_model)
 
-    if src_norm != "claude-code" or tgt_norm != "antigravity":
+    if src_norm not in {"claude-code", "antigravity"} or tgt_norm not in {"claude-code", "antigravity"}:
         typer.echo(
             f"Unsupported conversion pair: {src_norm} -> {tgt_norm} "
-            "(currently supported: claude-code -> antigravity).",
+            "(supported emitters: claude-code <-> antigravity).",
             err=True,
         )
         raise typer.Exit(code=2)
 
-    ir = parse_claude_plugin(src)
+    ir = _parse_plugin(src, src_norm)
+    if skill:
+        ir = ir.slice_for_skills(skill)
+
     db = KnowledgeDB.default()
 
     if not dry_run and output is None:
-        output = Path(f"./{ir.manifest.name}-agy")
+        suffix = "agy" if tgt_norm == "antigravity" else "claude"
+        output = Path(f"./{ir.manifest.name}-{suffix}")
 
-    conversion = emit_antigravity(ir, db, output, dry_run=dry_run)
+    if tgt_norm == "antigravity":
+        conversion = emit_antigravity(ir, db, output, dry_run=dry_run)
+    else:
+        conversion = emit_claude_code(ir, db, output, dry_run=dry_run)
 
     if emit_tasks:
         queue = build_task_queue(ir, conversion)
@@ -107,7 +133,7 @@ def convert(
         drafts = apply_llm_adaptations(ir, conversion, output, client, fill_missing=fill_missing)
         typer.echo(f"Applied {len(drafts)} [AI-DRAFT] LLM adaptations")
 
-    checks = validate_output(output) if (not dry_run and output is not None) else None
+    checks = validate_output(output) if (not dry_run and output is not None and tgt_norm == "antigravity") else None
     report_md = render_report(ir, conversion, checks)
 
     if dry_run:

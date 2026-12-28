@@ -34,6 +34,10 @@ MODEL_ALIASES: dict[str, str] = {
     "claude-code": "claude-code",
     "antigravity": "antigravity",
     "agy": "antigravity",
+    "cursor": "cursor",
+    "codex": "codex",
+    "gemini": "gemini-cli",
+    "gemini-cli": "gemini-cli",
 }
 
 _STOPWORDS = frozenset(

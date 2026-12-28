@@ -1,0 +1,75 @@
+# Knowledge DB entries for OpenAI Codex CLI
+
+- model: codex
+  kind: tool
+  command: read_file
+  description: Read the contents of a file from the local filesystem.
+  canonical: tool.file_read
+
+- model: codex
+  kind: tool
+  command: apply_patch
+  description: Edit an existing file by applying a patch diff.
+  canonical: tool.file_edit
+
+- model: codex
+  kind: tool
+  command: write_file
+  description: Create a new file or overwrite an existing file on disk.
+  canonical: tool.file_write
+
+- model: codex
+  kind: tool
+  command: shell
+  description: Execute a shell command in the terminal.
+  canonical: tool.shell_exec
+
+- model: codex
+  kind: tool
+  command: grep
+  description: Search file contents using regular expressions.
+  canonical: tool.search_content
+
+- model: codex
+  kind: tool
+  command: find_files
+  description: Find files by glob pattern in the workspace.
+  canonical: tool.search_files
+
+- model: codex
+  kind: tool
+  command: spawn_agent
+  description: Spawn a subagent to perform a delegated task.
+  canonical: tool.subagent_invoke
+
+- model: codex
+  kind: tool
+  command: send_input
+  description: Send a message to a running subagent.
+  canonical: tool.subagent_message
+
+- model: codex
+  kind: model_tier
+  command: o4-mini
+  description: Fast, lightweight reasoning model tier.
+  canonical: tier.light
+
+- model: codex
+  kind: model_tier
+  command: gpt-5-codex
+  description: Balanced standard coding model tier.
+  canonical: tier.standard
+
+- model: codex
+  kind: model_tier
+  command: o3
+  description: High-capability reasoning model tier.
+  canonical: tier.high
+
+- model: codex
+  kind: format
+  command: codex-agents-md
+  description: Project instructions in AGENTS.md and skills in .agents/skills/.
+  canonical: format.instructions_md
+  contract:
+    path: "AGENTS.md"

@@ -1,0 +1,95 @@
+# Knowledge DB entries for Gemini CLI
+
+- model: gemini-cli
+  kind: tool
+  command: read_file
+  description: Read the contents of a file from the local filesystem.
+  canonical: tool.file_read
+
+- model: gemini-cli
+  kind: tool
+  command: replace
+  description: Edit an existing file by replacing exact target content.
+  canonical: tool.file_edit
+
+- model: gemini-cli
+  kind: tool
+  command: write_file
+  description: Create a new file or overwrite an existing file on disk.
+  canonical: tool.file_write
+
+- model: gemini-cli
+  kind: tool
+  command: run_shell_command
+  description: Execute a shell command in the terminal.
+  canonical: tool.shell_exec
+
+- model: gemini-cli
+  kind: tool
+  command: search_file_content
+  description: Search file contents using regular expressions.
+  canonical: tool.search_content
+
+- model: gemini-cli
+  kind: tool
+  command: glob
+  description: Find files by glob pattern in the workspace.
+  canonical: tool.search_files
+
+- model: gemini-cli
+  kind: event
+  command: BeforeTool
+  description: Fires before a tool call executes; can inspect or block execution.
+  canonical: event.pre_tool_use
+  contract:
+    shim_required: true
+
+- model: gemini-cli
+  kind: event
+  command: AfterTool
+  description: Fires after a tool call completes.
+  canonical: event.post_tool_use
+  contract:
+    shim_required: true
+
+- model: gemini-cli
+  kind: event
+  command: SessionStart
+  description: Fires when a session starts.
+  canonical: event.session_start
+  contract:
+    shim_required: true
+
+- model: gemini-cli
+  kind: event
+  command: SessionEnd
+  description: Fires when a session ends.
+  canonical: event.session_stop
+  contract:
+    shim_required: true
+
+- model: gemini-cli
+  kind: model_tier
+  command: gemini-2.5-flash-lite
+  description: Fast, lightweight model tier.
+  canonical: tier.light
+
+- model: gemini-cli
+  kind: model_tier
+  command: gemini-2.5-flash
+  description: Balanced fast model tier.
+  canonical: tier.standard
+
+- model: gemini-cli
+  kind: model_tier
+  command: gemini-2.5-pro
+  description: High-capability model tier.
+  canonical: tier.high
+
+- model: gemini-cli
+  kind: format
+  command: gemini-md
+  description: Project instructions in GEMINI.md and extension manifest in gemini-extension.json.
+  canonical: format.instructions_md
+  contract:
+    path: "GEMINI.md"
