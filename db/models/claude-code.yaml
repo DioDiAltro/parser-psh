@@ -1,0 +1,249 @@
+# Knowledge DB entries for Claude Code
+
+# --- Tools ---
+- model: claude-code
+  kind: tool
+  command: Read
+  description: Read the contents of a file from the local filesystem.
+  canonical: tool.file_read
+
+- model: claude-code
+  kind: tool
+  command: Edit
+  aliases: [MultiEdit]
+  description: Edit an existing file by replacing exact target content.
+  canonical: tool.file_edit
+
+- model: claude-code
+  kind: tool
+  command: Write
+  description: Create a new file or overwrite an existing file on disk.
+  canonical: tool.file_write
+
+- model: claude-code
+  kind: tool
+  command: Bash
+  aliases: [PowerShell]
+  description: Execute a shell command in the terminal.
+  canonical: tool.shell_exec
+
+- model: claude-code
+  kind: tool
+  command: Grep
+  description: Search file contents using regular expressions.
+  canonical: tool.search_content
+
+- model: claude-code
+  kind: tool
+  command: Glob
+  description: Find files by glob pattern in the workspace.
+  canonical: tool.search_files
+
+- model: claude-code
+  kind: tool
+  command: Agent
+  aliases: [Task]
+  description: Spawn a subagent to perform a delegated task.
+  canonical: tool.subagent_invoke
+
+- model: claude-code
+  kind: tool
+  command: SendMessage
+  description: Send a message to a running or idle subagent.
+  canonical: tool.subagent_message
+
+- model: claude-code
+  kind: tool
+  command: Skill
+  description: Invoke or look up a skill's instructions.
+  canonical: tool.skill_invoke
+
+- model: claude-code
+  kind: tool
+  command: NotebookEdit
+  description: Edit cells in a Jupyter notebook file.
+  canonical: tool.notebook_edit
+
+# --- Events ---
+- model: claude-code
+  kind: event
+  command: SessionStart
+  description: Fires when a session starts or resumes, allowing context injection.
+  canonical: event.session_start
+  contract:
+    payload_fields: [session_id, transcript_path, cwd, source]
+    output_context: "hookSpecificOutput.additionalContext"
+    shim_required: true
+
+- model: claude-code
+  kind: event
+  command: PreToolUse
+  description: Fires before a tool call executes; can inspect arguments and deny execution.
+  canonical: event.pre_tool_use
+  contract:
+    payload_fields: [tool_name, tool_input, agent_type, agent_id, cwd]
+    output_deny: "hookSpecificOutput.permissionDecision"
+    shim_required: true
+
+- model: claude-code
+  kind: event
+  command: PostToolUse
+  description: Fires after a tool call completes; can inspect output or inject additionalContext.
+  canonical: event.post_tool_use
+  contract:
+    payload_fields: [tool_name, tool_input, tool_response, transcript_path, cwd]
+    output_context: "hookSpecificOutput.additionalContext"
+    shim_required: true
+
+- model: claude-code
+  kind: event
+  command: SubagentStop
+  description: Fires when a spawned subagent finishes its execution loop; can block completion.
+  canonical: event.subagent_stop
+  contract:
+    payload_fields: [agent_type, agent_id, agent_transcript_path, last_assistant_message, stop_hook_active]
+    output_block: { decision: block, reason: string }
+
+- model: claude-code
+  kind: event
+  command: Stop
+  description: Fires when the main execution loop finishes.
+  canonical: event.session_stop
+  contract:
+    payload_fields: [session_id, transcript_path, stop_hook_active]
+    output_block: { decision: block, reason: string }
+    shim_required: true
+
+# --- Fields ---
+- model: claude-code
+  kind: field
+  command: tool_input.command
+  description: Shell command string passed to Bash or PowerShell tool.
+  canonical: field.shell_command
+  contract:
+    shim_required: true
+
+- model: claude-code
+  kind: field
+  command: tool_input.file_path
+  description: Target file path passed to Read, Edit, or Write tool.
+  canonical: field.target_file
+  contract:
+    shim_required: true
+
+- model: claude-code
+  kind: field
+  command: hookSpecificOutput.permissionDecision
+  description: PreToolUse hook decision field to allow or deny a tool call.
+  canonical: field.hook_deny_decision
+  contract:
+    shim_required: true
+
+- model: claude-code
+  kind: field
+  command: hookSpecificOutput.additionalContext
+  description: Hook output field to inject system context into the conversation.
+  canonical: field.hook_inject_context
+  contract:
+    shim_required: true
+
+- model: claude-code
+  kind: field
+  command: agent_type
+  description: Identifier of the spawned subagent type inside hook payloads.
+  canonical: field.agent_type
+
+- model: claude-code
+  kind: field
+  command: transcript_path
+  description: Path to Claude Code internal transcript.jsonl with message.usage and tool_use blocks.
+  canonical: field.transcript_path
+
+# --- Env vars ---
+- model: claude-code
+  kind: env_var
+  command: CLAUDE_PLUGIN_ROOT
+  description: Environment variable pointing to the root directory of the installed plugin.
+  canonical: env.plugin_root
+  contract:
+    shim_required: true
+
+# --- Frontmatter keys ---
+- model: claude-code
+  kind: frontmatter_key
+  command: name
+  description: Identifier name of the skill or subagent.
+  canonical: fm.name
+
+- model: claude-code
+  kind: frontmatter_key
+  command: description
+  description: Short description used for skill or subagent discovery.
+  canonical: fm.description
+
+- model: claude-code
+  kind: frontmatter_key
+  command: tools
+  description: List of allowed tools for a subagent.
+  canonical: fm.tools
+
+- model: claude-code
+  kind: frontmatter_key
+  command: model
+  description: Model tier override for a subagent.
+  canonical: fm.model
+
+- model: claude-code
+  kind: frontmatter_key
+  command: effort
+  description: Reasoning effort level for a subagent.
+  canonical: fm.effort
+
+- model: claude-code
+  kind: frontmatter_key
+  command: disallowedTools
+  description: List of tools explicitly denied to a subagent.
+  canonical: fm.disallowed_tools
+
+# --- Model tiers ---
+- model: claude-code
+  kind: model_tier
+  command: haiku
+  description: Fast, lightweight model tier for simple tasks.
+  canonical: tier.light
+
+- model: claude-code
+  kind: model_tier
+  command: sonnet
+  description: Balanced default model tier for general coding tasks.
+  canonical: tier.standard
+
+- model: claude-code
+  kind: model_tier
+  command: opus
+  description: High-capability model tier for complex reasoning and architecture.
+  canonical: tier.high
+
+- model: claude-code
+  kind: model_tier
+  command: fable
+  description: Highest-capability experimental model tier.
+  canonical: tier.max
+
+# --- Formats ---
+- model: claude-code
+  kind: format
+  command: claude-plugin-manifest
+  description: Plugin manifest located at .claude-plugin/plugin.json.
+  canonical: format.plugin_manifest
+  contract:
+    path: ".claude-plugin/plugin.json"
+
+- model: claude-code
+  kind: format
+  command: claude-hooks-json
+  description: Hook configuration located at hooks/hooks.json with hooks wrapper and command+args.
+  canonical: format.hooks_config
+  contract:
+    path: "hooks/hooks.json"
+    shim_required: true

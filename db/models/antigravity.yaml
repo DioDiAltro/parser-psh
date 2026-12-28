@@ -1,0 +1,225 @@
+# Knowledge DB entries for Antigravity
+
+# --- Tools ---
+- model: antigravity
+  kind: tool
+  command: view_file
+  aliases: [read_file]
+  description: Read the contents of a file from the local filesystem.
+  canonical: tool.file_read
+
+- model: antigravity
+  kind: tool
+  command: replace_file_content
+  aliases: [edit_file]
+  description: Edit an existing file by replacing exact target content.
+  canonical: tool.file_edit
+
+- model: antigravity
+  kind: tool
+  command: write_to_file
+  aliases: [write_file]
+  description: Create a new file or overwrite an existing file on disk.
+  canonical: tool.file_write
+
+- model: antigravity
+  kind: tool
+  command: run_command
+  description: Execute a shell command in the terminal.
+  canonical: tool.shell_exec
+
+- model: antigravity
+  kind: tool
+  command: grep_search
+  description: Search file contents using regular expressions.
+  canonical: tool.search_content
+
+- model: antigravity
+  kind: tool
+  command: find_by_name
+  description: Find files by glob pattern in the workspace.
+  canonical: tool.search_files
+
+- model: antigravity
+  kind: tool
+  command: invoke_subagent
+  description: Spawn a subagent to perform a delegated task.
+  canonical: tool.subagent_invoke
+
+- model: antigravity
+  kind: tool
+  command: send_message
+  description: Send a message to a running or idle subagent.
+  canonical: tool.subagent_message
+
+- model: antigravity
+  kind: tool
+  command: lookup_skill
+  description: Invoke or look up a skill's instructions.
+  canonical: tool.skill_invoke
+
+# --- Events ---
+- model: antigravity
+  kind: event
+  command: SessionStart
+  description: Fires when a session starts or resumes, allowing context injection via injectSteps.
+  canonical: event.session_start
+  contract:
+    output_context: "injectSteps"
+    shim_required: true
+
+- model: antigravity
+  kind: event
+  command: PreToolUse
+  description: Fires before a tool call executes; can inspect toolCall.args and return decision deny.
+  canonical: event.pre_tool_use
+  contract:
+    payload_fields: [toolCall]
+    output_deny: "decision"
+    shim_required: true
+
+- model: antigravity
+  kind: event
+  command: PostToolUse
+  description: Fires after a tool call completes; supports overwriteResult only (no additionalContext).
+  canonical: event.post_tool_use
+  contract:
+    payload_fields: [toolCall, toolResult]
+    supports_additional_context: false
+    notes: "Does not support additionalContext; use PreInvocation with injectSteps instead."
+    shim_required: true
+
+- model: antigravity
+  kind: event
+  command: PreInvocation
+  description: Fires before an agent invocation turn; supports injectSteps for systemMessage injection.
+  canonical: event.pre_invocation
+  contract:
+    output_context: "injectSteps"
+
+- model: antigravity
+  kind: event
+  command: PostInvocation
+  description: Fires after an agent invocation turn completes.
+  canonical: event.post_invocation
+
+- model: antigravity
+  kind: event
+  command: Stop
+  description: Fires when the main execution loop terminates; does not fire per-subagent.
+  canonical: event.session_stop
+  contract:
+    payload_fields: [executionNum, terminationReason, fullyIdle, continuationActive]
+    output_continue: { decision: continue, reason: string }
+    notes: "Does not fire for individual subagents; main loop only."
+    shim_required: true
+
+# --- Fields ---
+- model: antigravity
+  kind: field
+  command: toolCall.args.CommandLine
+  description: Shell command string passed to run_command tool.
+  canonical: field.shell_command
+  contract:
+    shim_required: true
+
+- model: antigravity
+  kind: field
+  command: toolCall.args.TargetFile
+  description: Target file path passed to view_file, replace_file_content, or write_to_file.
+  canonical: field.target_file
+  contract:
+    shim_required: true
+
+- model: antigravity
+  kind: field
+  command: decision
+  description: PreToolUse hook decision field ("deny") with reason.
+  canonical: field.hook_deny_decision
+  contract:
+    shim_required: true
+
+- model: antigravity
+  kind: field
+  command: injectSteps
+  description: Hook output array of systemMessage steps injected into the agent turn.
+  canonical: field.hook_inject_context
+  contract:
+    shim_required: true
+
+# --- Env vars ---
+- model: antigravity
+  kind: env_var
+  command: PLUGIN_ROOT
+  description: Relative or resolved root directory of the installed plugin.
+  canonical: env.plugin_root
+  contract:
+    shim_required: true
+
+# --- Frontmatter keys ---
+- model: antigravity
+  kind: frontmatter_key
+  command: name
+  description: Identifier name of the skill or subagent.
+  canonical: fm.name
+
+- model: antigravity
+  kind: frontmatter_key
+  command: description
+  description: Short description used for skill or subagent discovery.
+  canonical: fm.description
+
+- model: antigravity
+  kind: frontmatter_key
+  command: tools
+  description: List of allowed tools for a subagent.
+  canonical: fm.tools
+
+- model: antigravity
+  kind: frontmatter_key
+  command: subagent
+  description: Boolean flag marking a markdown definition as a subagent.
+  canonical: fm.subagent
+
+- model: antigravity
+  kind: frontmatter_key
+  command: mainAgent
+  description: Boolean flag indicating whether an agent can act as main agent.
+  canonical: fm.main_agent
+
+# --- Model tiers ---
+- model: antigravity
+  kind: model_tier
+  command: flash_lite
+  description: Fast, lightweight model tier for simple tasks.
+  canonical: tier.light
+
+- model: antigravity
+  kind: model_tier
+  command: flash
+  description: Balanced fast model tier for general tasks.
+  canonical: tier.standard
+
+- model: antigravity
+  kind: model_tier
+  command: pro
+  description: High-capability model tier for complex reasoning and architecture.
+  canonical: tier.high
+
+# --- Formats ---
+- model: antigravity
+  kind: format
+  command: antigravity-plugin-manifest
+  description: Plugin manifest located at plugin.json in the plugin root.
+  canonical: format.plugin_manifest
+  contract:
+    path: "plugin.json"
+
+- model: antigravity
+  kind: format
+  command: antigravity-hooks-json
+  description: Hook configuration located at hooks.json in plugin root with named hook groups and single command string.
+  canonical: format.hooks_config
+  contract:
+    path: "hooks.json"
+    shim_required: true
