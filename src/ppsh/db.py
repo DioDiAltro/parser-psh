@@ -247,3 +247,86 @@ class KnowledgeDB:
             reason=f"No equivalent in '{tgt_m}' for '{command}' (canonical={src_entry.canonical}).",
             source_entry=src_entry,
         )
+
+
+def promote_mapping(
+    models_dir: Path,
+    source_model: str,
+    target_model: str,
+    kind: EntryKind,
+    source_command: str,
+    target_command: str,
+) -> str:
+    """Promote a validated mapping in the local YAML DB by assigning a shared canonical key."""
+    src_m = normalize_model_name(source_model)
+    tgt_m = normalize_model_name(target_model)
+    canonical_key = f"promoted.{kind.value}.{source_command.lower().replace(' ', '_')}"
+
+    for model_name, cmd in ((src_m, source_command), (tgt_m, target_command)):
+        yaml_path = models_dir / f"{model_name}.yaml"
+        if not yaml_path.is_file():
+            raise FileNotFoundError(f"Model DB file not found: {yaml_path}")
+        raw: list[dict[str, Any]] = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or []
+        updated = False
+        for item in raw:
+            if item.get("kind") == kind.value and item.get("command") == cmd:
+                item["canonical"] = canonical_key
+                updated = True
+                break
+        if not updated:
+            raw.append(
+                {
+                    "model": model_name,
+                    "kind": kind.value,
+                    "command": cmd,
+                    "description": f"Promoted mapping for {cmd}.",
+                    "canonical": canonical_key,
+                }
+            )
+        yaml_path.write_text(
+            yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+            encoding="utf-8",
+        )
+    return canonical_key
+
+
+_REPORT_HEADER_RE = re.compile(r"\(`([^`]+)`\s*→\s*`([^`]+)`\)")
+_REPORT_INFERRED_RE = re.compile(
+    r"^- \*\*\[([^\]]+)\]\*\* `([^`]+)`\s*→\s*`([^`]+)` \(`inferred`\):"
+)
+
+
+def promote_from_report(
+    report_path: Path,
+    models_dir: Path | None = None,
+) -> list[str]:
+    """Parse inferred mappings from REPORT.md and promote them into the YAML DB."""
+    if not report_path.is_file():
+        raise FileNotFoundError(f"Report not found: {report_path}")
+    target_dir = models_dir or KnowledgeDB.default_models_dir()
+    text = report_path.read_text(encoding="utf-8")
+
+    header_m = _REPORT_HEADER_RE.search(text)
+    if not header_m:
+        return []
+    src_model, tgt_model = header_m.group(1), header_m.group(2)
+
+    promoted: list[str] = []
+    valid_kinds = {k.value for k in EntryKind}
+    for line in text.splitlines():
+        m = _REPORT_INFERRED_RE.match(line.strip())
+        if not m:
+            continue
+        cat, src_cmd, tgt_cmd = m.group(1), m.group(2), m.group(3)
+        if cat not in valid_kinds:
+            continue
+        key = promote_mapping(
+            target_dir,
+            src_model,
+            tgt_model,
+            EntryKind(cat),
+            src_cmd,
+            tgt_cmd,
+        )
+        promoted.append(f"{src_cmd} -> {tgt_cmd} ({key})")
+    return promoted
