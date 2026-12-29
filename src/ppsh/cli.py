@@ -10,10 +10,14 @@ from ppsh import __version__
 from ppsh.db import EntryKind, KnowledgeDB, normalize_model_name, promote_from_report, promote_mapping
 from ppsh.emitters.antigravity import emit_antigravity
 from ppsh.emitters.claude_code import emit_claude_code
+from ppsh.emitters.codex import emit_codex
+from ppsh.emitters.cursor import emit_cursor
+from ppsh.emitters.gemini_cli import emit_gemini_cli
 from ppsh.llm import HttpLLMClient, LLMConfig, apply_llm_adaptations, build_task_queue, write_task_queue
 from ppsh.parsers.antigravity import parse_antigravity_plugin
 from ppsh.parsers.claude_code import parse_claude_plugin
 from ppsh.report import render_report
+from ppsh.sources import resolve_plugin_source
 from ppsh.validator import validate_output
 
 app = typer.Typer(
@@ -62,29 +66,39 @@ def _parse_plugin(src: Path, source_model: str | None = None):
 
 @app.command()
 def inspect(
-    src: Path = typer.Argument(..., help="Path to source plugin directory."),
+    src: str = typer.Argument(..., help="Local path or GitHub owner/repo slug."),
     as_json: bool = typer.Option(False, "--json", help="Emit full IR + DAG as JSON."),
     source_model: str | None = typer.Option(None, "--from", help="Override source harness."),
 ) -> None:
-    """Inspect a plugin directory and print its IR & dependency graph summary."""
-    ir = _parse_plugin(src, source_model)
-    if as_json:
-        typer.echo(ir.model_dump_json(indent=2))
-        return
+    """Inspect a plugin directory (or GitHub repo) and print its IR & DAG summary."""
+    with resolve_plugin_source(src) as local_src:
+        ir = _parse_plugin(local_src, source_model)
+        if as_json:
+            typer.echo(ir.model_dump_json(indent=2))
+            return
 
-    typer.echo(f"Plugin: {ir.manifest.name} v{ir.manifest.version} ({ir.source_model})")
-    typer.echo(f"  Skills ({len(ir.skills)}): {', '.join(s.name for s in ir.skills) or '-'}")
-    typer.echo(f"  Agents ({len(ir.agents)}): {', '.join(a.name for a in ir.agents) or '-'}")
-    typer.echo(f"  Hooks ({len(ir.hooks)} rules): {', '.join(sorted({h.event for h in ir.hooks})) or '-'}")
-    typer.echo(f"  Scripts ({len(ir.scripts)}): {', '.join(s.path for s in ir.scripts) or '-'}")
-    typer.echo(f"  DAG: {len(ir.graph.nodes)} nodes, {len(ir.graph.edges)} edges")
+        typer.echo(f"Plugin: {ir.manifest.name} v{ir.manifest.version} ({ir.source_model})")
+        typer.echo(f"  Skills ({len(ir.skills)}): {', '.join(s.name for s in ir.skills) or '-'}")
+        typer.echo(f"  Agents ({len(ir.agents)}): {', '.join(a.name for a in ir.agents) or '-'}")
+        typer.echo(f"  Hooks ({len(ir.hooks)} rules): {', '.join(sorted({h.event for h in ir.hooks})) or '-'}")
+        typer.echo(f"  Scripts ({len(ir.scripts)}): {', '.join(s.path for s in ir.scripts) or '-'}")
+        typer.echo(f"  DAG: {len(ir.graph.nodes)} nodes, {len(ir.graph.edges)} edges")
+
+
+_EMITTERS = {
+    "antigravity": emit_antigravity,
+    "claude-code": emit_claude_code,
+    "cursor": emit_cursor,
+    "codex": emit_codex,
+    "gemini-cli": emit_gemini_cli,
+}
 
 
 @app.command()
 def convert(
-    src: Path = typer.Argument(..., help="Path to source plugin directory."),
-    source_model: str = typer.Option("claude", "--from", help="Source harness (e.g. claude, antigravity)."),
-    target_model: str = typer.Option("antigravity", "--to", help="Target harness (e.g. antigravity, claude)."),
+    src: str = typer.Argument(..., help="Local path or GitHub owner/repo slug."),
+    source_model: str = typer.Option("claude", "--from", help="Source harness (claude, antigravity)."),
+    target_model: str = typer.Option("antigravity", "--to", help="Target harness (antigravity, claude, cursor, codex, gemini-cli)."),
     output: Path | None = typer.Option(None, "-o", "--output", help="Output directory for converted plugin."),
     skill: list[str] = typer.Option([], "--skill", help="Extract only the specified skill(s) and their DAG closure."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Analyze and print REPORT.md without writing files."),
@@ -96,55 +110,54 @@ def convert(
     src_norm = normalize_model_name(source_model)
     tgt_norm = normalize_model_name(target_model)
 
-    if src_norm not in {"claude-code", "antigravity"} or tgt_norm not in {"claude-code", "antigravity"}:
+    if src_norm not in {"claude-code", "antigravity"} or tgt_norm not in _EMITTERS:
         typer.echo(
             f"Unsupported conversion pair: {src_norm} -> {tgt_norm} "
-            "(supported emitters: claude-code <-> antigravity).",
+            f"(sources: claude-code, antigravity; targets: {', '.join(_EMITTERS)}).",
             err=True,
         )
         raise typer.Exit(code=2)
 
-    ir = _parse_plugin(src, src_norm)
-    if skill:
-        ir = ir.slice_for_skills(skill)
+    with resolve_plugin_source(src) as local_src:
+        ir = _parse_plugin(local_src, src_norm)
+        if skill:
+            ir = ir.slice_for_skills(skill)
 
-    db = KnowledgeDB.default()
+        db = KnowledgeDB.default()
 
-    if not dry_run and output is None:
-        suffix = "agy" if tgt_norm == "antigravity" else "claude"
-        output = Path(f"./{ir.manifest.name}-{suffix}")
+        if not dry_run and output is None:
+            suffix = "agy" if tgt_norm == "antigravity" else tgt_norm
+            output = Path(f"./{ir.manifest.name}-{suffix}")
 
-    if tgt_norm == "antigravity":
-        conversion = emit_antigravity(ir, db, output, dry_run=dry_run)
-    else:
-        conversion = emit_claude_code(ir, db, output, dry_run=dry_run)
+        emitter = _EMITTERS[tgt_norm]
+        conversion = emitter(ir, db, output, dry_run=dry_run)
 
-    if emit_tasks:
-        queue = build_task_queue(ir, conversion)
+        if emit_tasks:
+            queue = build_task_queue(ir, conversion)
+            if dry_run:
+                typer.echo(queue.model_dump_json(indent=2))
+                return
+            assert output is not None
+            tasks_path = write_task_queue(queue, output / "ppsh-tasks.json")
+            typer.echo(f"Exported {len(queue.tasks)} tasks to {tasks_path}")
+
+        if use_llm and not dry_run and output is not None:
+            client = HttpLLMClient(LLMConfig.from_env())
+            drafts = apply_llm_adaptations(ir, conversion, output, client, fill_missing=fill_missing)
+            typer.echo(f"Applied {len(drafts)} [AI-DRAFT] LLM adaptations")
+
+        checks = validate_output(output) if (not dry_run and output is not None and tgt_norm == "antigravity") else None
+        report_md = render_report(ir, conversion, checks)
+
         if dry_run:
-            typer.echo(queue.model_dump_json(indent=2))
+            typer.echo(report_md)
             return
+
         assert output is not None
-        tasks_path = write_task_queue(queue, output / "ppsh-tasks.json")
-        typer.echo(f"Exported {len(queue.tasks)} tasks to {tasks_path}")
-
-    if use_llm and not dry_run and output is not None:
-        client = HttpLLMClient(LLMConfig.from_env())
-        drafts = apply_llm_adaptations(ir, conversion, output, client, fill_missing=fill_missing)
-        typer.echo(f"Applied {len(drafts)} [AI-DRAFT] LLM adaptations")
-
-    checks = validate_output(output) if (not dry_run and output is not None and tgt_norm == "antigravity") else None
-    report_md = render_report(ir, conversion, checks)
-
-    if dry_run:
-        typer.echo(report_md)
-        return
-
-    assert output is not None
-    report_path = output / "REPORT.md"
-    report_path.write_text(report_md, encoding="utf-8")
-    typer.echo(f"Converted '{ir.manifest.name}' -> {output} ({len(conversion.emitted_files)} files)")
-    typer.echo(f"Report written to {report_path}")
+        report_path = output / "REPORT.md"
+        report_path.write_text(report_md, encoding="utf-8")
+        typer.echo(f"Converted '{ir.manifest.name}' -> {output} ({len(conversion.emitted_files)} files)")
+        typer.echo(f"Report written to {report_path}")
 
 
 @db_app.command("list")
