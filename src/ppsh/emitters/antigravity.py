@@ -38,7 +38,7 @@ class ConversionResult(BaseModel):
 _TOOL_BACKTICK_RE = re.compile(
     r"`(Read|Edit|MultiEdit|Write|Bash|PowerShell|Grep|Glob|Agent|Task|SendMessage|Skill|NotebookEdit)`"
 )
-_TIER_BACKTICK_RE = re.compile(r"`(haiku|sonnet|opus|fable)`")
+_TIER_RE = re.compile(r"(?<!\w)(`?)(haiku|sonnet|opus|fable)\1(?!\w)")
 _EFFORT_RE = re.compile(r"(?:\beffort\b|`(?:low|medium|high|max)`)", re.IGNORECASE)
 
 
@@ -72,16 +72,16 @@ def _rewrite_skill_body(
 
     def _replace_tier(m: re.Match[str]) -> str:
         nonlocal fable_fallback
-        tier = m.group(1)
+        tick, tier = m.group(1), m.group(2)
         res = db.resolve("claude-code", "antigravity", EntryKind.MODEL_TIER, tier)
         if res.target_command:
-            return f"`{res.target_command}`"
+            return f"{tick}{res.target_command}{tick}"
         if tier == "fable":
             fable_fallback = True
-            return "`pro`"
+            return f"{tick}pro{tick}"
         return m.group(0)
 
-    out_tiers = _TIER_BACKTICK_RE.sub(_replace_tier, out)
+    out_tiers = _TIER_RE.sub(_replace_tier, out)
     if out_tiers != out:
         msg = "Rewrote model tiers (haiku/sonnet/opus -> flash_lite/flash/pro)"
         if fable_fallback:
@@ -410,5 +410,25 @@ def emit_antigravity(
                 json.dumps(agy_hooks, indent=2) + "\n", encoding="utf-8"
             )
         result.emitted_files.append("hooks.json")
+
+    # 6. Rules
+    for rule in ir.rules:
+        rewritten_rule, _ = _rewrite_skill_body(
+            rule.content, db, plugin_name=ir.manifest.name, agent_names=agent_names
+        )
+        if not dry_run and output_dir is not None:
+            r_dest = output_dir / rule.path
+            r_dest.parent.mkdir(parents=True, exist_ok=True)
+            r_dest.write_text(rewritten_rule, encoding="utf-8")
+        result.emitted_files.append(rule.path)
+        result.records.append(
+            ConversionRecord(
+                category="rule",
+                source=rule.path,
+                target=rule.path,
+                fidelity=Fidelity.EXACT,
+                reason="Copied rule file.",
+            )
+        )
 
     return result
