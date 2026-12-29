@@ -140,3 +140,14 @@ def test_beltline_end_to_end(tmp_path: Path) -> None:
     assert "🟡 ~50%" in report
     assert "🔴 0%" in report
     assert "SubagentStop" in report
+    assert "effort" in report
+
+    verify_md = (out / "skills" / "verify" / "SKILL.md").read_text(encoding="utf-8")
+    assert "`inspector`" in verify_md
+    assert "beltline:inspector" not in verify_md
+    assert "`flash`" in verify_md
+
+    recruit_md = (out / "skills" / "recruit" / "SKILL.md").read_text(encoding="utf-8")
+    assert "`flash_lite`" in recruit_md
+    assert "`pro`" in recruit_md
+    assert "beltline:worker" not in recruit_md

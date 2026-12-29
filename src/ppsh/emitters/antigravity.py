@@ -38,13 +38,21 @@ class ConversionResult(BaseModel):
 _TOOL_BACKTICK_RE = re.compile(
     r"`(Read|Edit|MultiEdit|Write|Bash|PowerShell|Grep|Glob|Agent|Task|SendMessage|Skill|NotebookEdit)`"
 )
+_TIER_BACKTICK_RE = re.compile(r"`(haiku|sonnet|opus|fable)`")
+_EFFORT_RE = re.compile(r"(?:\beffort\b|`(?:low|medium|high|max)`)", re.IGNORECASE)
 
 
 def _shim_template_path() -> Path:
     return Path(__file__).resolve().parents[1] / "shims" / "templates" / "hook-bridge-node.js"
 
 
-def _rewrite_skill_body(body: str, db: KnowledgeDB) -> tuple[str, list[str]]:
+def _rewrite_skill_body(
+    body: str,
+    db: KnowledgeDB,
+    *,
+    plugin_name: str = "",
+    agent_names: set[str] | None = None,
+) -> tuple[str, list[str]]:
     notes: list[str] = []
     out = body.replace("${CLAUDE_PLUGIN_ROOT}", "${PLUGIN_ROOT}").replace("$CLAUDE_PLUGIN_ROOT", "$PLUGIN_ROOT")
 
@@ -59,6 +67,39 @@ def _rewrite_skill_body(body: str, db: KnowledgeDB) -> tuple[str, list[str]]:
     if out_new != out:
         notes.append("Rewrote backticked tool names")
     out = out_new
+
+    fable_fallback = False
+
+    def _replace_tier(m: re.Match[str]) -> str:
+        nonlocal fable_fallback
+        tier = m.group(1)
+        res = db.resolve("claude-code", "antigravity", EntryKind.MODEL_TIER, tier)
+        if res.target_command:
+            return f"`{res.target_command}`"
+        if tier == "fable":
+            fable_fallback = True
+            return "`pro`"
+        return m.group(0)
+
+    out_tiers = _TIER_BACKTICK_RE.sub(_replace_tier, out)
+    if out_tiers != out:
+        msg = "Rewrote model tiers (haiku/sonnet/opus -> flash_lite/flash/pro)"
+        if fable_fallback:
+            msg += "; 'fable' mapped to 'pro'"
+        notes.append(msg)
+    out = out_tiers
+
+    if plugin_name and agent_names:
+        escaped_plugin = re.escape(plugin_name)
+        escaped_agents = "|".join(re.escape(a) for a in sorted(agent_names, key=len, reverse=True))
+        agent_ref_re = re.compile(rf"\b{escaped_plugin}:({escaped_agents})\b")
+        out_agents = agent_ref_re.sub(r"\1", out)
+        if out_agents != out:
+            notes.append(f"Stripped '{plugin_name}:' prefix from subagent references")
+        out = out_agents
+
+    if _EFFORT_RE.search(out):
+        notes.append("Uses 'effort' (low/medium/high/max), which has no separate parameter in Antigravity invoke_subagent")
 
     if "cd " in out and "&&" in out:
         notes.append("Contains 'cd ... && ...' shell pattern; verify workspace Cwd rules")
@@ -135,8 +176,11 @@ def emit_antigravity(
     )
 
     # 2. Skills
+    agent_names = {a.name for a in ir.agents}
     for skill in ir.skills:
-        rewritten_body, body_notes = _rewrite_skill_body(skill.body, db)
+        rewritten_body, body_notes = _rewrite_skill_body(
+            skill.body, db, plugin_name=ir.manifest.name, agent_names=agent_names
+        )
         fm = {"name": skill.name, "description": skill.description}
         fm_yaml = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True).strip()
         skill_content = f"---\n{fm_yaml}\n---\n{rewritten_body.lstrip()}"
@@ -190,7 +234,9 @@ def emit_antigravity(
             "tools": mapped_tools,
         }
         fm_yaml = yaml.safe_dump(agent_fm, sort_keys=False, allow_unicode=True).strip()
-        rewritten_body, body_notes = _rewrite_skill_body(agent.body, db)
+        rewritten_body, body_notes = _rewrite_skill_body(
+            agent.body, db, plugin_name=ir.manifest.name, agent_names=agent_names
+        )
         agent_content = f"---\n{fm_yaml}\n---\n{rewritten_body.lstrip()}"
 
         rel_target = f"agents/{agent.name}.md"
