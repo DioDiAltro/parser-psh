@@ -31,14 +31,18 @@ uv tool install .
 ## Comandi principali
 
 ```bash
-# 1. Ispezione di un plugin (auto-rileva Claude Code o Antigravity)
+# 1. Ispezione di un plugin locale o direttamente da GitHub (auto-rileva Claude Code o Antigravity)
 ppsh inspect ./mio-plugin
+ppsh inspect DioDiAltro/beltline
 
 # 2. Dry-run offline: genera solo REPORT.md su stdout senza scrivere file
 ppsh convert ./mio-plugin --from claude --to antigravity --dry-run
 
-# 3. Conversione offline deterministica (con shim Node.js e validazione)
-ppsh convert ./mio-plugin --from claude --to antigravity -o ./mio-plugin-agy
+# 3. Conversione offline deterministica (target: antigravity, claude, cursor, codex, gemini-cli)
+ppsh convert DioDiAltro/beltline --from claude --to antigravity -o ./beltline-agy
+ppsh convert DioDiAltro/beltline --from claude --to cursor -o ./beltline-cursor
+ppsh convert DioDiAltro/beltline --from claude --to codex -o ./beltline-codex
+ppsh convert DioDiAltro/beltline --from claude --to gemini-cli -o ./beltline-gemini
 
 # 4. Estrazione selettiva di una singola skill tramite closure sul DAG
 ppsh convert ./mio-plugin --from claude --to antigravity --skill verify -o ./verify-only
@@ -63,7 +67,7 @@ ppsh db promote ./mio-plugin-agy/REPORT.md
 
 - **`v0.1` (Offline `claude-code → antigravity`):** parser deterministico, IR Pydantic + DAG in memoria, Knowledge DB (`claude-code.yaml`, `antigravity.yaml`), shim Node.js (`scripts/ppsh-hook-bridge.js`), validazione + smoke test e `REPORT.md` a 3 fasce.
 - **`v0.2` (Ibrido):** `--emit-tasks` (`ppsh-tasks.json`), `--llm` / `--fill-missing` (BYOK / Ollama) con marker `[AI-DRAFT]`, `ppsh db promote` / `ppsh db list` e [skill/SKILL.md](skill/SKILL.md).
-- **`v0.3` (Multi-harness & bidirezionale):** Knowledge DB esteso a `cursor.yaml`, `codex.yaml` e `gemini-cli.yaml`; estrazione selettiva `--skill` via closure DAG; conversione bidirezionale `antigravity → claude-code`.
+- **`v0.3+` (Multi-harness, `owner/repo` & bidirezionale):** Knowledge DB ed emitter dedicati per `antigravity`, `claude-code`, `cursor`, `codex` e `gemini-cli`; supporto diretto `owner/repo` da GitHub; estrazione selettiva `--skill` via closure DAG; conversione bidirezionale `antigravity → claude-code`; CI GitHub Actions.
 - Validato end-to-end su [`DioDiAltro/beltline`](https://github.com/DioDiAltro/beltline) e su `claude-audit-kit`.
 
 ---
